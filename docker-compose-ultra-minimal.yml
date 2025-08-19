@@ -1,0 +1,103 @@
+services:
+  # Base de datos PostgreSQL para datos relacionales
+  postgres:
+    image: postgres:15-alpine
+    container_name: iot_postgres_minimal
+    environment:
+      POSTGRES_DB: iot_db
+      POSTGRES_USER: iot_user
+      POSTGRES_PASSWORD: iot_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-simple.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - iot_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iot_user -d iot_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis para cola de mensajes
+  redis:
+    image: redis:7-alpine
+    container_name: iot_redis_minimal
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - iot_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # MongoDB para datos no relacionales
+  mongodb:
+    image: mongo:7
+    container_name: iot_mongodb_minimal
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: iot_admin
+      MONGO_INITDB_ROOT_PASSWORD: iot_password
+      MONGO_INITDB_DATABASE: iot_data
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.js
+    networks:
+      - iot_network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Backend 1: TCP Server ultra-minimal
+  tcp-server:
+    build:
+      context: ./backend/tcp-server-ultra-minimal
+      dockerfile: Dockerfile
+    container_name: iot_tcp_server_minimal
+    ports:
+      - "8080:8080"  # Puerto TCP para dispositivos
+    environment:
+      - REDIS_URL=redis:6379
+      - TCP_PORT=8080
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - iot_network
+
+  # Backend 2: Worker ultra-minimal
+  worker:
+    build:
+      context: ./backend/worker-ultra-minimal
+      dockerfile: Dockerfile
+    container_name: iot_worker_minimal
+    environment:
+      - REDIS_URL=redis:6379
+      - MONGODB_URL=mongodb://iot_admin:iot_password@mongodb:27017/iot_data?authSource=admin
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    networks:
+      - iot_network
+
+volumes:
+  postgres_data:
+  redis_data:
+  mongodb_data:
+
+networks:
+  iot_network:
+    driver: bridge

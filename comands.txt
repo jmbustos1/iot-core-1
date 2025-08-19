@@ -1,0 +1,18 @@
+# Ver tablas
+docker exec iot_postgres psql -U iot_user -d iot_db -c "\dt"
+
+# Ver usuarios
+docker exec iot_postgres psql -U iot_user -d iot_db -c "SELECT * FROM users;"
+
+# Ver dispositivos
+docker exec iot_postgres psql -U iot_user -d iot_db -c "SELECT * FROM devices;"
+
+
+# Contar mensajes
+./scripts/mongo-queries.sh count
+
+# Ver mensajes recientes
+./scripts/mongo-queries.sh recent
+
+# Ver dispositivos únicos
+./scripts/mongo-queries.sh devices
